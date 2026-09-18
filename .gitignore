@@ -1,0 +1,56 @@
+# CMake
+/build/
+/build-*/
+/cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# Compiled artifacts
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.o
+*.obj
+
+# Test and coverage output
+/Testing/
+coverage/
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+
+# Package managers
+conan.lock
+conanbuildinfo.*
+/vcpkg_installed/
+
+# Runtime data and recordings
+/data/
+/recordings/
+/benchmark-results/
+*.h264
+*.h265
+*.mp4
+*.mkv
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+config/local.*
+*.pem
+*.key
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
