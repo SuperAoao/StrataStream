@@ -39,6 +39,10 @@ conanbuildinfo.*
 *.mp4
 *.mkv
 
+# Curated, explicitly approved public portfolio clips only
+!docs/assets/kv260-face-detection-clean-v3.mp4
+!docs/assets/kv260-face-detection-showcase-v3.mp4
+
 # Local configuration and secrets
 .env
 .env.*

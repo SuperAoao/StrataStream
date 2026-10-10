@@ -1,222 +1,101 @@
 # StrataStream
 
-**A production-oriented edge video streaming and AI infrastructure platform in modern C++.**
+### Watch the experiment. Keep the evidence.
 
-StrataStream is an open-source C++23 project for capturing, encoding, transporting, observing, recording, and analysing real-time video from constrained edge devices. Its primary hardware target is the AMD Kria KV260 Vision AI Starter Kit with a 4K camera.
+**A modern C++ / Linux project for reliable edge-video recording and replay.**<br>
+Built around the AMD Kria KV260 and a camera, with a practical goal: help a remote user see what happened, find the relevant recording, and understand interruptions.
 
-The project is currently in **early development and hardware validation**. Features and performance figures described as targets are not yet implementation claims.
+**[See the demo](#working-hardware-demo)** · **[How it was run](docs/hardware-validation.md)** · **[v0.1 plan](docs/development-plan-4-weeks.md)** · **[Engineering direction](docs/vision-roadmap.md)**
 
-## Why StrataStream?
+> **Building in public · Hardware-validation stage**<br>
+> Working now: KV260 face-detection demo and RTSP playback.<br>
+> Building next: the custom C++ agent, gateway, recording and recovery pipeline.
 
-Raw 4K video is too large to transmit efficiently from a constrained edge device. A useful production system must capture frames reliably, encode them close to the camera, operate under imperfect network conditions, correlate video with machine-generated events, preserve searchable metadata, and expose enough telemetry to explain failures and latency outliers.
+## Working hardware demo
 
-StrataStream is designed as a reproducible engineering platform for those problems:
+[![KV260 face-detection hardware demo](docs/assets/kv260-face-detection-preview-v3.gif)](docs/assets/kv260-face-detection-showcase-v3.mp4)
 
-- Hardware-assisted H.264/H.265 encoding on the KV260
-- Modern C++ capture, streaming, buffering, and recovery components
-- RTP/RTSP first, followed by WebRTC browser delivery
-- Explicit backpressure and frame-drop policies
-- Timestamped recording and replay
-- Asynchronous PostgreSQL metadata persistence
-- Optional edge inference with video-aligned event metadata
-- Reproducible latency, throughput, quality, power, and reliability benchmarks
-- A hardware-independent recorded-source mode for development and review
+**On-board face detection → RTSP → playback on a Mac.**<br>
+A short, working hardware-integration milestone. The presentation repeats a 2.7-second capture three times. See the [technical notes](docs/hardware-validation.md) for input, implementation and limitations.
 
-## Primary demonstration: EdgeSight
+[Full presentation MP4](docs/assets/kv260-face-detection-showcase-v3.mp4) · [Single-pass portrait MP4](docs/assets/kv260-face-detection-clean-v3.mp4) · [Static preview](docs/assets/kv260-face-detection-thumbnail-v3.png) · [Setup notes](docs/hardware-validation.md)
 
-EdgeSight is an intelligent remote-lab monitoring scenario built on StrataStream. A KV260 and 4K camera observe an experiment, workspace, or device. A remote user can:
+## The hardware
 
-- Watch a low-latency live stream
-- Inspect bitrate, FPS, latency, jitter, frame drops, and queue depth
-- Monitor KV260 temperature, power, CPU, and memory usage
-- Search detected events and stream sessions
-- Replay video immediately before and after an event
-- Compare codecs, resolutions, bitrates, and weak-network behaviour
+<img src="docs/assets/kv260-hardware-retouched-v1.png" alt="KV260 camera development setup with red heatsink and printed stand" width="760">
 
-The demonstration uses synthetic or owner-generated data and does not reproduce confidential systems or datasets.
+*KV260 edge-development setup: camera, active cooling, network connection and printed stand.*
 
-## Proposed architecture
+## Why build this?
 
-```text
-                         KV260 Edge Node
-┌────────────────────────────────────────────────────────────┐
-│ 4K Camera                                                  │
-│    │                                                       │
-│    ▼                                                       │
-│ V4L2 / ISP → Preprocess → Optional AI → H.264/H.265 VCU    │
-│                        │                   │                │
-│                        ▼                   ▼                │
-│                  Event metadata       Encoded frames       │
-│                        └─────────┬─────────┘                │
-│                                  ▼                          │
-│                     C++ Streaming Agent                     │
-│         timestamps / bounded queues / health / metrics      │
-└─────────────────────────────────┬──────────────────────────┘
-                                  │
-                      RTP/RTSP, then WebRTC
-                                  │
-                                  ▼
-                    C++ Streaming Gateway
-┌────────────────────────────────────────────────────────────┐
-│ Sessions │ Jitter │ Recording │ Replay │ Fault recovery    │
-│ Metrics  │ Backpressure │ Authentication │ Event linking   │
-└───────────────┬─────────────────────┬──────────────────────┘
-                │                     │
-                ▼                     ▼
-        PostgreSQL metadata      Video/object storage
-                │                     │
-                └──────────┬──────────┘
-                           ▼
-                 Player and dashboard
-```
+Imagine an experiment runs while you are away. Watching it is only the beginning: you also need recordings you can find, visible gaps when the source disconnects, and a system that does not exhaust memory when storage slows down.
 
-## Design principles
+StrataStream's first release is intended to provide:
 
-### Keep persistence outside the hot path
+- **Watch:** one H.264 RTSP stream, targeting 1080p30.
+- **Record:** independently playable video segments stored on a Linux receiver.
+- **Find:** manually marked events linked to their recording and time offset.
+- **Recover:** bounded reconnect attempts, explicit recording gaps, and orderly shutdown.
+- **Explain:** logs, queue and resource metrics, tests, and reproducible failure experiments.
 
-Capture, encoding, and transport must never synchronously wait for PostgreSQL. Runtime events enter an append-only recovery log or bounded persistence queue, and a background worker performs batched, idempotent database writes.
+AI is an optional input to that system. Reliable recording and recovery are the core engineering work.
 
-### Measure tail latency, not only averages
+## Progress and next milestones
 
-Benchmarks will report distributions such as p50, p95, and p99 where meaningful. Each published result will identify the hardware, camera, operating system, compiler, codec, resolution, buffering configuration, network conditions, warm-up, and test duration.
-
-### Remain useful without specialised hardware
-
-The KV260 is the primary edge target, but a recorded-video/software-codec mode will allow contributors and reviewers to build and exercise server-side behaviour without owning the board.
-
-### Prefer verified engineering claims
-
-Terms such as *zero-copy*, *real-time*, and *low latency* will only be used for paths backed by documented measurements. Planned capabilities remain labelled as planned until verified.
-
-## Planned technology stack
-
-| Area | Technology |
+| Area | Current evidence / next milestone |
 |---|---|
-| Core | C++23, Linux-first |
-| Edge hardware | AMD Kria KV260, 4K camera |
-| Capture | V4L2 and supported KV260 camera pipelines |
-| Media framework | GStreamer and/or FFmpeg libraries |
-| Encoding | KV260 VCU H.264/H.265, with software fallback |
-| Transport | RTP/RTSP initially; WebRTC later |
-| Build | CMake Presets with Conan 2 or vcpkg |
-| Testing | GoogleTest, integration tests, Google Benchmark |
-| Code quality | clang-tidy, clang-format, ASan, UBSan, TSan where practical |
-| Profiling | perf, FlameGraph, Tracy, platform telemetry |
-| Metadata | PostgreSQL |
-| Video storage | Segmented local files; optional S3-compatible object storage |
-| Deployment | Docker Compose for server-side components |
-| CI | GitHub Actions |
-| Optional inference | A KV260-compatible accelerated path with CPU fallback |
+| KV260 bring-up and remote access | Board setup and SSH access over Tailscale exercised during development |
+| Vendor inference and streaming | Face-detection demo and RTSP playback demonstrated above |
+| Custom C++ components | Planned: `stratastream-agent`, `stratastream-gateway`, `stratastream-cli` |
+| Recording and replay | Planned: segment finalisation and event-to-file lookup |
+| PostgreSQL persistence | Planned: background writes, bounded local spool, idempotent recovery |
+| Tests and performance | Planned: automated tests, fault injection and a measured engineering report |
 
-## Development roadmap
+There are no published latency, throughput, accuracy, or long-duration reliability claims yet. The custom StrataStream release is not yet buildable; the [current run guide](docs/hardware-validation.md) covers the AMD reference demo.
 
-### Phase 0 — Hardware validation
+## Engineering focus
 
-- [ ] Document the KV260 revision, image, kernel, drivers, and toolchain
-- [ ] Detect the camera and enumerate formats, resolutions, and frame rates
-- [ ] Capture a local sample
-- [ ] Validate supported 4K operation
-- [ ] Validate hardware-assisted H.264/H.265 encoding
-- [ ] Record baseline CPU, memory, temperature, and power behaviour
+| Design question | Planned C++ work | Why it matters |
+|---|---|---|
+| Who owns each resource? | RAII wrappers and explicit frame/handle ownership | Clean release during cancellation and failure |
+| What if a consumer is slower? | Bounded queues and documented overload policies | Controlled memory use instead of unlimited buffering |
+| What if the source disappears? | Connection state machine and cancellable retry | Recovery behaviour that can be tested and explained |
+| What if PostgreSQL is unavailable? | Asynchronous persistence, local spool and stable IDs | Keep database work out of the media path |
+| Can someone verify the result? | Tests, raw measurements and reproduction instructions | Evidence behind performance claims |
 
-### Phase 1 — First end-to-end stream
+**Planned implementation:** C++23, Linux, CMake, GStreamer, PostgreSQL, GoogleTest and sanitizers. Existing media libraries handle codecs and transport; the project's contribution is lifecycle management, reliability, persistence and measurement.
 
-- [ ] Establish the C++23/CMake project structure
-- [ ] Implement the capture and encoding control layer
-- [ ] Add bounded queues, timestamps, and sequence numbers
-- [ ] Deliver an RTP/RTSP stream to a remote receiver
-- [ ] Add structured logging, basic metrics, tests, and CI
+## First-release boundary
 
-### Phase 2 — Streaming core
+A reviewer should eventually be able to build on the documented Linux environment, start a file/synthetic source without owning a KV260, watch and record its stream, query an event, locate its recording, and reproduce a recovery test.
 
-- [ ] Detect packet loss and sequence gaps
-- [ ] Measure jitter and stage latency
-- [ ] Define explicit backpressure and frame-drop behaviour
-- [ ] Implement reconnect, recording, and replay
-- [ ] Add network fault injection and benchmark tooling
-- [ ] Run sanitizers and publish architecture decisions
+WebRTC, a polished dashboard, vector retrieval, custom FPGA kernels and guaranteed 4K operation are **outside v0.1**. Hardware integration will be reported separately from software acceptance.
 
-### Phase 3 — Persistence and storage
+- [Four-week core plan](docs/development-plan-4-weeks.md) — original planning baseline; dates are targets, not evidence of completion.
+- [Long-term vision and architecture](docs/vision-roadmap.md) — broader planned capabilities.
+- [Hardware-validation notes](docs/hardware-validation.md) — current demo, reproduction steps and limitations.
 
-- [ ] Add PostgreSQL schema migrations
-- [ ] Persist device, session, event, and benchmark metadata asynchronously
-- [ ] Support idempotent replay and database outage recovery
-- [ ] Record segmented video and expose a query/replay API
+## About the developer
 
-### Phase 4 — Reproducible performance report
+Built by [Ao Zhang](https://github.com/SuperAoao), a C++ engineer with experience in Qt, real-time 3D visualisation and Linux/Windows systems, currently studying the MCS Research Pathway at the University of Sydney.
 
-- [ ] Compare 1080p30 and supported 4K modes
-- [ ] Compare H.264 and H.265
-- [ ] Compare hardware and software encoding
-- [ ] Evaluate bitrate, packet loss, delay, jitter, and bandwidth constraints
-- [ ] Run network, database, and long-duration failure tests
-- [ ] Publish machine-readable results and bottleneck analysis
+This project connects my existing systems/graphics experience with edge-video infrastructure. Proprietary work, client identities and confidential datasets are not included.
 
-### Phase 5 — Browser and edge AI
+[GitHub profile](https://github.com/SuperAoao) · [LinkedIn](https://www.linkedin.com/in/ao-zhang-4239ab2a2/)
 
-- [ ] Add WebRTC browser playback and observability dashboard
-- [ ] Measure capture-to-display latency
-- [ ] Add one lightweight, versioned edge-inference workload
-- [ ] Synchronise inference metadata with video timestamps
-- [ ] Measure inference latency, throughput, and fallback behaviour
+<details>
+<summary>中文简介</summary>
 
-## Benchmark dimensions
+StrataStream 是一个正在开发的 C++ / Linux 边缘视频项目：远程观看实验、保存录像、定位事件，并明确记录和恢复视频中断。
 
-Planned reports will cover:
+当前已展示 KV260 上的 AMD SmartCam 人脸检测与 RTSP 播放，输入为预录视频。检测程序和模型来自 AMD；这不是自研检测器，也不是完整 StrataStream 应用。
 
-- Capture, encode, network, decode, display, and end-to-end latency
-- p50/p95/p99 latency and jitter where meaningful
-- Resolution, FPS, bitrate, frame drops, and video quality
-- Packet loss, reordering, reconnection, and recovery time
-- Queue depth, persistence lag, CPU, memory, temperature, and power
-- Hardware versus software encoding
-- H.264 versus H.265
-- Behaviour when the network, database, or inference component is unavailable
+下一阶段重点是自研 C++ 组件、有界队列、分段录像、事件回放、异步数据库持久化和可复现故障测试。
 
-No performance number will be published without a reproducible methodology and an explicit test environment.
+</details>
 
-## Relationship to AI infrastructure
+## License and attribution
 
-The optional inference path is not intended to showcase a novel model. It is intended to demonstrate the infrastructure surrounding a production model:
+StrataStream code and documentation are [MIT-licensed](LICENSE), except where separately noted. AMD SmartCam and third-party models retain their own licences; no vendor binaries or models are redistributed here.
 
-- Frame scheduling and overload policy
-- Accelerator/CPU execution choices
-- Model and preprocessing versioning
-- Video/metadata timestamp alignment
-- Inference latency and throughput monitoring
-- Failure fallback and replayable evaluation data
-
-## Relationship to low-latency systems
-
-The core streaming work—UDP I/O, bounded queues, memory control, sequence-gap detection, timestamping, record/replay, fault injection, and tail-latency analysis—is transferable to other real-time domains. A small synthetic market-data workload may be added after the primary video platform reaches a stable release; it is not part of the initial scope.
-
-## Non-goals for the first release
-
-- Implementing a custom video codec
-- Building a complete CDN
-- Building a multi-region production service
-- Reimplementing WebRTC from scratch
-- Building a full game engine
-- Adding multiple databases without a measured need
-- Claiming production readiness before reliability evidence exists
-
-## Repository status
-
-The repository currently contains the public project definition and roadmap. Source code, build instructions, tests, benchmark data, and releases will be added incrementally as their corresponding milestones become reproducible.
-
-## 中文简介
-
-StrataStream 是一个基于 C++23 的高性能边缘视频流与 AI 基础设施项目。项目计划使用 AMD Kria KV260 和 4K 摄像头，在边缘设备完成视频采集、H.264/H.265 硬件辅助编码、可选 AI 推理和设备遥测，再通过 RTP/RTSP 与后续 WebRTC 将视频传输到服务端和浏览器。
-
-项目重点不是简单“看到摄像头画面”，而是研究并实现真实系统问题：有限队列、背压、丢帧策略、时间戳、弱网传输、断线恢复、录制回放、数据库异步持久化，以及 p50/p95/p99 延迟和长期稳定性测试。
-
-当前项目处于早期开发和硬件验证阶段。README 中标记为计划的功能与指标均不代表已经实现或验证。
-
-## Contributing
-
-The contribution guide will be added after the initial repository layout and build contract stabilise. Early design discussion is welcome through GitHub issues once the first development milestone is published.
-
-## License
-
-StrataStream is licensed under the [MIT License](LICENSE).
-
+Portfolio photographs and videos have separate [media terms](docs/assets/MEDIA.md).
